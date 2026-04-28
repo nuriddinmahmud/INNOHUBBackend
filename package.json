@@ -19,7 +19,11 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
   "dependencies": {
+    "@faker-js/faker": "^10.4.0",
     "@nestjs-modules/mailer": "^2.0.2",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.3",
@@ -34,12 +38,12 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.4",
     "device-detector-js": "^3.0.3",
-    "firebase-admin": "^13.7.0",
     "helmet": "^8.1.0",
     "joi": "^18.0.2",
     "multer": "^2.1.1",
     "nodemailer": "^8.0.1",
     "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.20.0",
     "prisma": "^5.22.0",

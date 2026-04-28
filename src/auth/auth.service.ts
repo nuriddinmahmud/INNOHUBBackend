@@ -9,9 +9,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { AuthProvider, Role, type User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import * as admin from 'firebase-admin';
 import { PrismaService } from '../prisma/prisma.service';
-import { FirebaseLoginDto } from './dto/firebase-login.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import {
@@ -19,6 +17,7 @@ import {
   type AuthenticatedUser,
 } from './interfaces/authenticated-user.interface';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
+
 
 type AuthResponse = {
   accessToken: string;
@@ -30,9 +29,8 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
-    @Inject('FIREBASE_ADMIN')
-    private readonly firebaseAdmin: typeof admin,
   ) {}
+
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
     const email = this.normalizeEmail(dto.email);
@@ -86,45 +84,23 @@ export class AuthService {
     return this.buildAuthResponse(updatedUser);
   }
 
-  async firebaseLogin(dto: FirebaseLoginDto): Promise<AuthResponse> {
-    const decodedToken = await this.verifyFirebaseToken(dto.idToken);
-    const email = decodedToken.email
-      ? this.normalizeEmail(decodedToken.email)
-      : null;
+  async googleLogin(profile: any): Promise<string> {
+    try {
+      const email = this.normalizeEmail(profile.email);
+      const fullName = profile.fullName?.trim() || email.split('@')[0];
+      const avatarUrl = profile.avatar || profile.picture || null;
 
-    if (!email) {
-      throw new BadRequestException('Firebase account email is required.');
-    }
-
-    let user = await this.prisma.user.findUnique({
-      where: { firebaseUid: decodedToken.uid },
-    });
-
-    if (!user) {
-      user = await this.prisma.user.findUnique({
+      const user = await this.prisma.user.upsert({
         where: { email },
-      });
-    }
-
-    if (user) {
-      this.assertUserCanAuthenticate(user);
-
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          firebaseUid: decodedToken.uid,
-          avatarUrl: decodedToken.picture || user.avatarUrl,
-          fullName: decodedToken.name || user.fullName,
+        update: {
+          avatarUrl,
+          fullName,
           lastLoginAt: new Date(),
         },
-      });
-    } else {
-      user = await this.prisma.user.create({
-        data: {
-          firebaseUid: decodedToken.uid,
+        create: {
           email,
-          fullName: decodedToken.name?.trim() || email.split('@')[0],
-          avatarUrl: decodedToken.picture || null,
+          fullName,
+          avatarUrl,
           password: '',
           role: Role.USER,
           status: UserStatus.ACTIVE,
@@ -132,10 +108,18 @@ export class AuthService {
           lastLoginAt: new Date(),
         },
       });
-    }
 
-    return this.buildAuthResponse(user);
+      this.assertUserCanAuthenticate(user);
+
+      const payload: JwtPayload = { sub: user.id, email: user.email, role: user.role };
+      return this.jwtService.sign(payload);
+    } catch (error) {
+      console.error('❌ Google Login Service Error:', error);
+      throw error;
+    }
   }
+
+
 
   async validateJwtUser(userId: string): Promise<AuthenticatedUser> {
     const user = await this.prisma.user.findUnique({
@@ -181,17 +165,8 @@ export class AuthService {
     return this.jwtService.signAsync(payload);
   }
 
-  private async verifyFirebaseToken(
-    idToken: string,
-  ): Promise<admin.auth.DecodedIdToken> {
-    try {
-      return await this.firebaseAdmin.auth().verifyIdToken(idToken);
-    } catch {
-      throw new UnauthorizedException('Invalid Firebase token.');
-    }
-  }
-
   private assertUserCanAuthenticate(user: Pick<User, 'status'>): void {
+
     if (user.status === UserStatus.BLOCKED) {
       throw new ForbiddenException('Your account has been blocked.');
     }

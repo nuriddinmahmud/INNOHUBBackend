@@ -6,11 +6,14 @@ import {
   HttpStatus,
   Post,
   UseGuards,
+  Req,
+  Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthGuard } from '@nestjs/passport';
+import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { FirebaseLoginDto } from './dto/firebase-login.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
@@ -34,11 +37,19 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
-  @Post('firebase')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login with a Firebase ID token' })
-  firebaseLogin(@Body() dto: FirebaseLoginDto) {
-    return this.authService.firebaseLogin(dto);
+  @Get('google')
+  @UseGuards(AuthGuard('google'))
+  @ApiOperation({ summary: 'Initiate Google OAuth2 authentication flow' })
+  googleAuth() {
+    // Handled by Passport
+  }
+
+  @Get('google/callback')
+  @UseGuards(AuthGuard('google'))
+  @ApiOperation({ summary: 'Google OAuth2 callback redirect' })
+  async googleAuthCallback(@Req() req, @Res() res: Response) {
+    const jwt = await this.authService.googleLogin(req.user);
+    return res.redirect(`http://localhost:5173/auth/success?token=${jwt}`);
   }
 
   @Get('me')
@@ -58,3 +69,4 @@ export class AuthController {
     return this.authService.logout();
   }
 }
+
